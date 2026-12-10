@@ -111,30 +111,41 @@ public class Hook implements IXposedHookLoadPackage {
         }
     }
 
+    /** Setiap hook didaftarkan sendiri-sendiri: satu method yang tidak ada tidak mematikan sisanya. */
+    private void safe(String what, Runnable r) {
+        try {
+            r.run();
+        } catch (Throwable t) {
+            if (Config.DEBUG) log("skip " + what + ": " + t);
+        }
+    }
+
     private void hookManager() {
         // New + old API surface that returns service objects.
-        hookList("getEnabledAccessibilityServiceList", int.class);
-        hookList("getInstalledAccessibilityServiceList");
-        hookList("getAccessibilityServiceList", int.class);
+        safe("enabledList", () -> hookList("getEnabledAccessibilityServiceList", int.class));
+        safe("installedList", () -> hookList("getInstalledAccessibilityServiceList"));
+        safe("serviceList", () -> hookList("getAccessibilityServiceList", int.class));
 
         // Aggregate flags: become "off" when nothing visible is left.
-        XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
+        safe("isEnabled", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
                         if (!Boolean.TRUE.equals(p.getResult())) return;
                         if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
                     }
-                });
+                }));
 
-        XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isTouchExplorationEnabled",
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam p) {
-                        if (!Boolean.TRUE.equals(p.getResult())) return;
-                        if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
-                    }
-                });
+        safe("isTouchExplorationEnabled",
+                () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class,
+                        "isTouchExplorationEnabled",
+                        new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam p) {
+                                if (!Boolean.TRUE.equals(p.getResult())) return;
+                                if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
+                            }
+                        }));
     }
 
     private void hookList(String method, Class<?>... args) {
@@ -164,7 +175,7 @@ public class Hook implements IXposedHookLoadPackage {
 
     private void hookSettings() {
         // Some apps read the raw secure setting instead of asking AccessibilityManager.
-        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getString",
+        safe("secure.getString", () -> XposedHelpers.findAndHookMethod(Settings.Secure.class, "getString",
                 ContentResolver.class, String.class, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
@@ -172,34 +183,32 @@ public class Hook implements IXposedHookLoadPackage {
                         Object r = p.getResult();
                         if (r instanceof String) p.setResult(filterCsv((String) r));
                     }
-                });
+                }));
 
-        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getStringForUser",
-                ContentResolver.class, String.class, int.class, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam p) {
-                        if (!KEY_LIST.equals(p.args[1])) return;
-                        Object r = p.getResult();
-                        if (r instanceof String) p.setResult(filterCsv((String) r));
-                    }
-                });
+        safe("secure.getStringForUser",
+                () -> XposedHelpers.findAndHookMethod(Settings.Secure.class, "getStringForUser",
+                        ContentResolver.class, String.class, int.class, new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam p) {
+                                if (!KEY_LIST.equals(p.args[1])) return;
+                                Object r = p.getResult();
+                                if (r instanceof String) p.setResult(filterCsv((String) r));
+                            }
+                        }));
 
-        hookEnabledInt(ContentResolver.class, String.class, int.class);
-        hookEnabledInt(ContentResolver.class, String.class);
+        safe("secure.getInt/3", () -> hookEnabledInt(ContentResolver.class, String.class, int.class));
+        safe("secure.getInt/2", () -> hookEnabledInt(ContentResolver.class, String.class));
 
         // API 33+ variant (the old one-arg variant still exists on older ROMs).
-        try {
-            XposedHelpers.findAndHookMethod(AccessibilityManager.class,
-                    "addAccessibilityStateChangeListener",
-                    Context.class, AccessibilityManager.AccessibilityStateChangeListener.class,
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam p) {
-                            if (Config.DEBUG) log("state listener registered (api33)");
-                        }
-                    });
-        } catch (Throwable ignored) {
-        }
+        safe("stateListener", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class,
+                "addAccessibilityStateChangeListener",
+                Context.class, AccessibilityManager.AccessibilityStateChangeListener.class,
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (Config.DEBUG) log("state listener registered (api33)");
+                    }
+                }));
     }
 
     private void hookEnabledInt(Class<?>... args) {
