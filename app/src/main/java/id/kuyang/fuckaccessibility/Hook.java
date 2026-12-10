@@ -128,18 +128,24 @@ public class Hook implements IXposedHookLoadPackage {
         safe("installedList", () -> hookList("getInstalledAccessibilityServiceList"));
         safe("serviceList", () -> hookList("getAccessibilityServiceList", int.class));
 
-        // Aggregate flags: only forced off when FORCE_OFF and nothing visible is left.
+        /*
+         * isEnabled / isTouchExplorationEnabled sengaja TIDAK dipaksa false.
+         *
+         * Di ROM ini getEnabledAccessibilityServiceList(0) memang selalu mengembalikan list
+         * kosong (flag feedback 0 tidak match feedbackType apa pun), jadi aturan lama
+         * "kalau tidak ada service yang terlihat, paksa accessibility mati" selalu kena.
+         * Padahal View.computeImportantForAccessibility() menurunkan AUTO menjadi
+         * NO_HIDE_DESCENDANTS ketika AccessibilityManager.isEnabled() == false, sehingga
+         * seluruh view tree hilang dan uiautomator/MacroDroid dapat null root.
+         *
+         * Jadi status "accessibility hidup" dibiarkan apa adanya; yang disembunyikan hanya
+         * service kita di daftar service + CSV settings.
+         */
         safe("isEnabled", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
-                        if (!Boolean.TRUE.equals(p.getResult())) return;
-                        int n = visibleEnabledCount(p.thisObject);
-                        if (Config.DEBUG) log("isEnabled raw=" + p.getResult() + " visible=" + n + " <- " + caller());
-                        if (Config.FORCE_OFF && n == 0) {
-                            p.setResult(false);
-                            if (Config.DEBUG) log("isEnabled forced false");
-                        }
+                        if (Config.DEBUG) log("isEnabled=" + p.getResult());
                     }
                 }));
 
@@ -149,10 +155,7 @@ public class Hook implements IXposedHookLoadPackage {
                         new XC_MethodHook() {
                             @Override
                             protected void afterHookedMethod(MethodHookParam p) {
-                                if (!Boolean.TRUE.equals(p.getResult())) return;
-                                int n = visibleEnabledCount(p.thisObject);
-                                if (Config.DEBUG) log("isTouchExplorationEnabled raw=true visible=" + n + " <- " + caller());
-                                if (Config.FORCE_OFF && n == 0) p.setResult(false);
+                                if (Config.DEBUG) log("isTouchExplorationEnabled=" + p.getResult());
                             }
                         }));
     }
@@ -195,15 +198,6 @@ public class Hook implements IXposedHookLoadPackage {
         System.arraycopy(types, 0, out, 0, types.length);
         out[types.length] = last;
         return out;
-    }
-
-    private static int visibleEnabledCount(Object manager) {
-        try {
-            Object r = XposedHelpers.callMethod(manager, "getEnabledAccessibilityServiceList", 0);
-            return r instanceof List ? ((List<?>) r).size() : 1;
-        } catch (Throwable t) {
-            return 1; // fail open: don't claim accessibility is off
-        }
     }
 
     private void hookSettings() {
@@ -267,16 +261,8 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 if (!KEY_ENABLED.equals(p.args[1])) return;
+                // Nilai tidak diubah (lihat catatan di hookManager), cuma dicatat saat debug.
                 if (Config.DEBUG) log("getInt(" + p.args[1] + ")=" + p.getResult() + " <- " + caller());
-                if (!Config.FORCE_OFF) return;
-                if (Integer.valueOf(1).equals(p.getResult())) {
-                    Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
-                            "getString", p.args[0], KEY_LIST);
-                    if (csv instanceof String && ((String) csv).isEmpty()) {
-                        p.setResult(0);
-                        if (Config.DEBUG) log("getInt forced 0");
-                    }
-                }
             }
         }));
     }

@@ -56,17 +56,25 @@ Karena keystore + password ada di repo publik, ini identitas build pribadi, buka
 1. LSPosed Manager > Modules > aktifkan **FuckAccessibility**.
 2. Scope: centang app target saja. Jangan centang app otomasinya.
 3. Force stop app target, buka lagi.
-4. Cek `logcat -s FuckAccessibility` — harus muncul `hooked <pkg>`. Detail `-> hidden: <pkg>/...` hanya muncul kalau `DEBUG = true`.
+4. Cek `/data/adb/lspd/log/modules_*.log` (root) — harus muncul `hooked <pkg>`. Detail
+   `-> hidden: <pkg>/...` hanya muncul kalau `DEBUG = true`.
 
 ## Yang di-hook
 
 | Target | Tujuan |
 |---|---|
-| `AccessibilityManager.getEnabledAccessibilityServiceList(int)` | sumber utama deteksi |
+| `AccessibilityManager.getEnabledAccessibilityServiceList(int)` | sumber utama deteksi (service tersembunyi dibuang) |
 | `getInstalledAccessibilityServiceList()` / `getAccessibilityServiceList(int)` | daftar service terpasang |
-| `AccessibilityManager.isEnabled()` / `isTouchExplorationEnabled()` | jadi `false` kalau tidak ada service terlihat |
-| `Settings.Secure.getString/getStringForUser("enabled_accessibility_services")` | baca setting mentah |
-| `Settings.Secure.getInt("accessibility_enabled")` | jadi `0` kalau daftar kosong |
+| `AccessibilityManager.isEnabled()` / `isTouchExplorationEnabled()` | hanya dicatat, nilainya **tidak** diubah |
+| `Settings.Secure.getString/getStringForUser("enabled_accessibility_services")` | baca setting mentah (CSV difilter) |
+| `Settings.Secure.getInt("accessibility_enabled")` | hanya dicatat, nilainya **tidak** diubah |
+
+> **Kenapa `isEnabled()` tidak dipaksa `false`?** Framework sendiri memakai nilai itu:
+> `View.computeImportantForAccessibility()` menurunkan `AUTO` menjadi `NO_HIDE_DESCENDANTS`
+> saat accessibility dianggap mati, sehingga seluruh view tree hilang dan pembaca layar
+> (uiautomator, MacroDroid `readScreenContents`) dapat *null root*. Di banyak ROM
+> `getEnabledAccessibilityServiceList(0)` juga memang kosong, jadi aturan "paksa mati kalau
+> daftar kosong" selalu kena. Cukup sembunyikan service kita, status biarkan hidup.
 
 Semua hook hanya aktif di proses package target (`Config.TARGET_SET`).
 
