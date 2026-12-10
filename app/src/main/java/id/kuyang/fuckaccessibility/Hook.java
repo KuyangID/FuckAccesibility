@@ -149,19 +149,25 @@ public class Hook implements IXposedHookLoadPackage {
     }
 
     private void hookList(String method, Class<?>... args) {
-        XposedHelpers.findAndHookMethod(AccessibilityManager.class, method, concat(args),
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam p) {
-                        Object r = p.getResult();
-                        if (!(r instanceof List)) return;
-                        p.setResult(filter((List<?>) r));
-                    }
-                });
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, method, with(args, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam p) {
+                Object r = p.getResult();
+                if (!(r instanceof List)) return;
+                p.setResult(filter((List<?>) r));
+            }
+        }));
     }
 
-    private static Class<?>[] concat(Class<?>[] a) {
-        return a == null ? new Class<?>[0] : a;
+    /**
+     * findAndHookMethod memakai Object...; kalau Class[] dioper langsung, dia dianggap satu
+     * parameter bertipe Class[] (bukan di-spread). Jadi digabung manual di sini.
+     */
+    private static Object[] with(Class<?>[] types, Object last) {
+        Object[] out = new Object[types.length + 1];
+        System.arraycopy(types, 0, out, 0, types.length);
+        out[types.length] = last;
+        return out;
     }
 
     private static int visibleEnabledCount(Object manager) {
@@ -199,30 +205,38 @@ public class Hook implements IXposedHookLoadPackage {
         safe("secure.getInt/3", () -> hookEnabledInt(ContentResolver.class, String.class, int.class));
         safe("secure.getInt/2", () -> hookEnabledInt(ContentResolver.class, String.class));
 
-        // API 33+ variant (the old one-arg variant still exists on older ROMs).
-        safe("stateListener", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class,
-                "addAccessibilityStateChangeListener",
-                Context.class, AccessibilityManager.AccessibilityStateChangeListener.class,
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam p) {
-                        if (Config.DEBUG) log("state listener registered (api33)");
-                    }
-                }));
+        // Listener: varian 2-arg (Context) baru ada di API 31+, varian 1-arg ada di semua versi.
+        safe("stateListener", () -> hookStateListener(null));
+        safe("stateListener/1", () -> hookStateListener(Context.class));
+    }
+
+    private void hookStateListener(Class<?> contextArg) {
+        Class<?>[] types = contextArg == null
+                ? new Class<?>[]{AccessibilityManager.AccessibilityStateChangeListener.class}
+                : new Class<?>[]{contextArg, AccessibilityManager.AccessibilityStateChangeListener.class};
+        XC_MethodHook cb = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam p) {
+                if (Config.DEBUG) log("state listener registered");
+            }
+        };
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class,
+                "addAccessibilityStateChangeListener", with(types, cb));
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class,
+                "removeAccessibilityStateChangeListener", with(types, cb));
     }
 
     private void hookEnabledInt(Class<?>... args) {
-        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getInt", args,
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam p) {
-                        if (!KEY_ENABLED.equals(p.args[1])) return;
-                        if (Integer.valueOf(1).equals(p.getResult())) {
-                            Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
-                                    "getString", p.args[0], KEY_LIST);
-                            if (csv instanceof String && ((String) csv).isEmpty()) p.setResult(0);
-                        }
-                    }
-                });
+        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getInt", with(args, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam p) {
+                if (!KEY_ENABLED.equals(p.args[1])) return;
+                if (Integer.valueOf(1).equals(p.getResult())) {
+                    Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
+                            "getString", p.args[0], KEY_LIST);
+                    if (csv instanceof String && ((String) csv).isEmpty()) p.setResult(0);
+                }
+            }
+        }));
     }
 }
