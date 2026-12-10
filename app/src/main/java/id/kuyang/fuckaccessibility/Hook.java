@@ -225,6 +225,13 @@ public class Hook implements IXposedHookLoadPackage {
             StackTraceElement[] st = new Throwable().getStackTrace();
             int idx = callerIndex(st);
             if (idx < 0) return "?";
+            if (idx >= st.length) {
+                StringBuilder sb = new StringBuilder("ALLHOOK len=" + st.length + " tail=");
+                for (int i = Math.max(0, st.length - 8); i < st.length; i++) {
+                    sb.append(st[i].getClassName()).append('#').append(st[i].getMethodName()).append(" | ");
+                }
+                return sb.toString();
+            }
             StringBuilder sb = new StringBuilder();
             for (int i = idx; i < st.length && i < idx + 6; i++) {
                 if (i > idx) sb.append(" > ");
