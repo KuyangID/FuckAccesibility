@@ -224,15 +224,7 @@ public class Hook implements IXposedHookLoadPackage {
         try {
             StackTraceElement[] st = new Throwable().getStackTrace();
             int idx = callerIndex(st);
-            if (idx < 0) return "?";
-            if (idx >= st.length) {
-                StringBuilder sb = new StringBuilder("ALLHOOK len=" + st.length + " :");
-                for (int i = 0; i < st.length; i++) {
-                    StackTraceElement e = st[i];
-                    sb.append(' ').append(i).append('=').append(e.getClassName()).append('#').append(e.getMethodName());
-                }
-                return sb.toString();
-            }
+            if (idx >= st.length) return "?";
             StringBuilder sb = new StringBuilder();
             for (int i = idx; i < st.length && i < idx + 6; i++) {
                 if (i > idx) sb.append(" > ");
@@ -289,20 +281,33 @@ public class Hook implements IXposedHookLoadPackage {
                         if (Config.DEBUG && getStringLogs++ < ISENABLED_LOG_LIMIT) {
                             log("getString(" + key + ") app=" + app + " real=" + r + " <- " + caller());
                         }
-                        if (!KEY_LIST.equals(key)) return;
-                        p.setResult(app ? "" : filterCsv((String) r));
+                        if (!app) {
+                            if (KEY_LIST.equals(key)) p.setResult(filterCsv((String) r));
+                            return;
+                        }
+                        p.setResult(KEY_ENABLED.equals(key) ? "0" : "");
                     }
                 }));
 
+        // getInt()/getLong() internal framework memakai jalur ini, jadi harus ikut caller-aware.
         safe("secure.getStringForUser",
                 () -> XposedHelpers.findAndHookMethod(Settings.Secure.class, "getStringForUser",
                         ContentResolver.class, String.class, int.class, new XC_MethodHook() {
                             @Override
                             protected void afterHookedMethod(MethodHookParam p) {
-                                if (!KEY_LIST.equals(p.args[1])) return;
+                                String key = (String) p.args[1];
+                                if (!KEY_LIST.equals(key) && !KEY_ENABLED.equals(key)) return;
                                 Object r = p.getResult();
                                 if (!(r instanceof String)) return;
-                                p.setResult(appCaller() ? "" : filterCsv((String) r));
+                                boolean app = appCaller();
+                                if (Config.DEBUG && getStringLogs++ < ISENABLED_LOG_LIMIT) {
+                                    log("getStringForUser(" + key + ") app=" + app + " real=" + r + " <- " + caller());
+                                }
+                                if (!app) {
+                                    if (KEY_LIST.equals(key)) p.setResult(filterCsv((String) r));
+                                    return;
+                                }
+                                p.setResult(KEY_ENABLED.equals(key) ? "0" : "");
                             }
                         }));
 
