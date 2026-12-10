@@ -28,6 +28,14 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: SDK sanity check
+        run: |
+          echo "sdk=$ANDROID_SDK_ROOT"
+          ls "$ANDROID_SDK_ROOT/platforms" || true
+          J="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
+          ls -l "$J" || true
+          unzip -l "$J" | grep -c 'accessibility/AccessibilityServiceInfo.class' || true
+
       - name: Build release APK
         run: |
           set -o pipefail

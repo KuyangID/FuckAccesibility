@@ -4,7 +4,6 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityManager;
-import android.view.accessibility.AccessibilityServiceInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,26 +31,32 @@ public class Hook implements IXposedHookLoadPackage {
         XposedBridge.log(TAG + ": " + msg);
     }
 
-    private static String pkgOf(AccessibilityServiceInfo info) {
+    /**
+     * Semua akses ke AccessibilityServiceInfo lewat reflection, jadi module tetap compile
+     * walau stub SDK tidak mengekspos tipenya.
+     */
+    private static String pkgOf(Object info) {
         try {
-            if (info.getResolveInfo() != null && info.getResolveInfo().serviceInfo != null) {
-                return info.getResolveInfo().serviceInfo.packageName;
+            Object ri = XposedHelpers.callMethod(info, "getResolveInfo");
+            if (ri != null) {
+                Object si = XposedHelpers.getObjectField(ri, "serviceInfo");
+                if (si != null) {
+                    Object pn = XposedHelpers.getObjectField(si, "packageName");
+                    if (pn instanceof String && !((String) pn).isEmpty()) return (String) pn;
+                }
             }
         } catch (Throwable ignored) {
         }
-        try {
-            String id = info.getId(); // "pkg/.Service"
-            if (id != null && id.contains("/")) return id.substring(0, id.indexOf('/'));
-        } catch (Throwable ignored) {
-        }
+        String id = safeId(info); // "pkg/.Service"
+        if (id != null && id.contains("/")) return id.substring(0, id.indexOf('/'));
         return null;
     }
 
-    private static List<AccessibilityServiceInfo> filter(List<AccessibilityServiceInfo> in) {
+    private static List<?> filter(List<?> in) {
         if (in == null || in.isEmpty()) return in;
-        List<AccessibilityServiceInfo> out = new ArrayList<>(in.size());
+        List<Object> out = new ArrayList<>(in.size());
         boolean removed = false;
-        for (AccessibilityServiceInfo info : in) {
+        for (Object info : in) {
             String pkg = pkgOf(info);
             if (Config.isHidden(pkg)) {
                 removed = true;
@@ -63,11 +68,12 @@ public class Hook implements IXposedHookLoadPackage {
         return removed ? out : in;
     }
 
-    private static String safeId(AccessibilityServiceInfo info) {
+    private static String safeId(Object info) {
         try {
-            return String.valueOf(info.getId());
+            Object id = XposedHelpers.callMethod(info, "getId");
+            return id == null ? null : String.valueOf(id);
         } catch (Throwable t) {
-            return "?";
+            return null;
         }
     }
 
@@ -131,7 +137,6 @@ public class Hook implements IXposedHookLoadPackage {
                 });
     }
 
-    @SuppressWarnings("unchecked")
     private void hookList(String method, Class<?>... args) {
         XposedHelpers.findAndHookMethod(AccessibilityManager.class, method, concat(args),
                 new XC_MethodHook() {
@@ -139,7 +144,7 @@ public class Hook implements IXposedHookLoadPackage {
                     protected void afterHookedMethod(MethodHookParam p) {
                         Object r = p.getResult();
                         if (!(r instanceof List)) return;
-                        p.setResult(filter((List<AccessibilityServiceInfo>) r));
+                        p.setResult(filter((List<?>) r));
                     }
                 });
     }
