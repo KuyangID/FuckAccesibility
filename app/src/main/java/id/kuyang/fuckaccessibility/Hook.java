@@ -131,8 +131,12 @@ public class Hook implements IXposedHookLoadPackage {
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
+                        if (Config.DEBUG) log("isEnabled raw=" + p.getResult());
                         if (!Boolean.TRUE.equals(p.getResult())) return;
-                        if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
+                        if (visibleEnabledCount(p.thisObject) == 0) {
+                            p.setResult(false);
+                            if (Config.DEBUG) log("isEnabled forced false");
+                        }
                     }
                 }));
 
@@ -153,8 +157,11 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 Object r = p.getResult();
+                if (Config.DEBUG) log(method + " returned " + (r instanceof List ? ((List<?>) r).size() : "?"));
                 if (!(r instanceof List)) return;
-                p.setResult(filter((List<?>) r));
+                List<?> out = filter((List<?>) r);
+                if (Config.DEBUG) log(method + " now " + out.size());
+                p.setResult(out);
             }
         }));
     }
@@ -206,24 +213,33 @@ public class Hook implements IXposedHookLoadPackage {
         safe("secure.getInt/2", () -> hookEnabledInt(ContentResolver.class, String.class));
 
         // Listener: varian 2-arg (Context) baru ada di API 31+, varian 1-arg ada di semua versi.
-        safe("stateListener", () -> hookStateListener(null));
-        safe("stateListener/1", () -> hookStateListener(Context.class));
+        safe("stateListener", () -> hookListener("AccessibilityStateChangeListener", null));
+        safe("stateListener/1", () -> hookListener("AccessibilityStateChangeListener", Context.class));
+        safe("touchListener", () -> hookListener("TouchExplorationStateChangeListener", null));
+        safe("touchListener/1", () -> hookListener("TouchExplorationStateChangeListener", Context.class));
     }
 
-    private void hookStateListener(Class<?> contextArg) {
+    private void hookListener(String simpleName, Class<?> contextArg) {
+        Class<?> listener;
+        try {
+            listener = XposedHelpers.findClass(
+                    "android.view.accessibility.AccessibilityManager$" + simpleName, null);
+        } catch (Throwable t) {
+            return;
+        }
         Class<?>[] types = contextArg == null
-                ? new Class<?>[]{AccessibilityManager.AccessibilityStateChangeListener.class}
-                : new Class<?>[]{contextArg, AccessibilityManager.AccessibilityStateChangeListener.class};
+                ? new Class<?>[]{listener}
+                : new Class<?>[]{contextArg, listener};
+        String add = "add" + simpleName;
+        String remove = "remove" + simpleName;
         XC_MethodHook cb = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
-                if (Config.DEBUG) log("state listener registered");
+                if (Config.DEBUG) log(p.method.getName() + " ok");
             }
         };
-        XposedHelpers.findAndHookMethod(AccessibilityManager.class,
-                "addAccessibilityStateChangeListener", with(types, cb));
-        XposedHelpers.findAndHookMethod(AccessibilityManager.class,
-                "removeAccessibilityStateChangeListener", with(types, cb));
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, add, with(types, cb));
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, remove, with(types, cb));
     }
 
     private void hookEnabledInt(Class<?>... args) {
