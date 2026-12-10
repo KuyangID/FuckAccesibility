@@ -11,24 +11,35 @@ import java.util.Set;
  */
 public final class Config {
 
-    /** App yang di-hook (TikTok + contoh lain, buka komentarnya kalau perlu). */
+    /** App yang di-hook (TikTok + marketplace, buka komentarnya kalau perlu). */
     public static final List<String> TARGET_APPS = Arrays.asList(
-            // --- TikTok / Douyin ---
+            // --- TikTok / Douyin / TikTok Lite ---
             "com.zhiliaoapp.musically",
             "com.ss.android.ugc.trill",
-            "com.ss.android.ugc.aweme"
+            "com.ss.android.ugc.aweme",
+            "com.zhiliaoapp.musically.go",
+            "com.tiktok.lite.go",
+            "com.ss.android.ugc.tiktok.lite",
+            // --- marketplace ---
+            "com.shopee.id",
+            "com.tokopedia.tkpd",
+            "com.lazada.android"
             // --- contoh lain, hapus komentar sesuai kebutuhan ---
             // "com.instagram.android",
-            // "com.google.android.youtube",
-            // "com.shopee.id"
+            // "com.google.android.youtube"
     );
 
     /** Service yang disembunyikan. Cocokkan per prefix package (termasuk sub-package). */
     public static final String[] HIDDEN_PREFIXES = {
-            "com.arlosoft.macrodroid",   // MacroDroid (nama paket asli)
-            // "net.dinglisch.android.taskerm",
-            // "com.joaomgcd.autoinput",
-            // "com.llamalab.automate"
+            "com.arlosoft.macrodroid",           // MacroDroid (+ UI Interaction)
+            "com.balda.touchtask",               // TouchTask
+            "com.camel.corp.universalcopy",      // Universal Copy
+            "bin.mt.plus.canary",                // MT Manager (accessibility)
+            "id.kuyang.terbang",                 // Ngawang
+            "net.dinglisch.android.taskerm",     // Tasker
+            "com.joaomgcd.autoinput",            // AutoInput
+            "com.llamalab.automate"              // Automate
+            // app.lawnchair sengaja tidak di-hide (launcher, bukan tool otomasi)
     };
 
     /** false kalau sudah stabil, biar logcat bersih. */

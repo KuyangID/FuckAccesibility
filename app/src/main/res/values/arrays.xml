@@ -5,5 +5,11 @@
         <item>com.zhiliaoapp.musically</item>
         <item>com.ss.android.ugc.trill</item>
         <item>com.ss.android.ugc.aweme</item>
+        <item>com.zhiliaoapp.musically.go</item>
+        <item>com.tiktok.lite.go</item>
+        <item>com.ss.android.ugc.tiktok.lite</item>
+        <item>com.shopee.id</item>
+        <item>com.tokopedia.tkpd</item>
+        <item>com.lazada.android</item>
     </string-array>
 </resources>
