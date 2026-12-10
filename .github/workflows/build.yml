@@ -29,7 +29,22 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build release APK
-        run: gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace \
+            -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publish build log
+        if: failure()
+        run: |
+          mkdir -p ci-logs
+          tail -c 60000 "$RUNNER_TEMP/build.log" > ci-logs/last-build.log
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add ci-logs/last-build.log
+          git commit -m "ci: build log for run ${{ github.run_number }} [skip ci]" || true
+          git push
 
       - name: Verify signature
         run: |
