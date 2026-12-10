@@ -100,6 +100,18 @@ Build release run 21 (commit `405f0ee`, `DEBUG = false`), module aktif, scope Ti
 Catatan: trigger screen content MacroDroid baru dievaluasi saat ada event window
 (mis. buka/tutup app). Diam di satu video sambil mengetuk layar belum tentu memicu.
 
+### Uji ulang v1.0.32 (spoof caller-aware + tanpa log)
+
+Build run 32 (commit `738241b`, `DEBUG = false`) di proses TikTok baru (`13843`):
+
+- `isEnabled` untuk kode app tetap `false`, tapi nilai asli yang dilihat framework
+  `true` di 32/32 panggilan (sebelumnya `mIsEnabled` keracunan jadi `false`).
+- `uiautomator dump` masih penuh: 182 node, 14 node teks asli.
+- Macro `ACCESSIBILITY WORKS` tetap jalan (`Popup Message` di `SystemLogEntry`,
+  5 detik setelah pindah app + scroll).
+- `hooked com.ss.android.ugc.trill` tercatat untuk pid baru itu.
+
+
 
 ## Kalau masih terdeteksi
 
