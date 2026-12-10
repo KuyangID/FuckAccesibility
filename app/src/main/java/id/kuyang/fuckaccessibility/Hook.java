@@ -99,7 +99,7 @@ public class Hook implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(LoadPackageParam lp) {
         if (!Config.TARGET_SET.contains(lp.packageName)) return;
-        if (Config.DEBUG) log("hooked " + lp.packageName);
+        log("hooked " + lp.packageName);
 
         try {
             hookManager();

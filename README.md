@@ -56,7 +56,7 @@ Karena keystore + password ada di repo publik, ini identitas build pribadi, buka
 1. LSPosed Manager > Modules > aktifkan **FuckAccessibility**.
 2. Scope: centang app target saja. Jangan centang app otomasinya.
 3. Force stop app target, buka lagi.
-4. Cek `logcat -s FuckAccessibility` — harus muncul `hooked <pkg>` dan `-> hidden: <pkg>/...`.
+4. Cek `logcat -s FuckAccessibility` — harus muncul `hooked <pkg>`. Detail `-> hidden: <pkg>/...` hanya muncul kalau `DEBUG = true`.
 
 ## Yang di-hook
 
