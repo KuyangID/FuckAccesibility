@@ -1,7 +1,0 @@
-+ ls -l /home/runner/work/_temp/FuckAccessibility-6.apk
--rw-r--r-- 1 runner runner 12712 Dec 10 03:00 /home/runner/work/_temp/FuckAccessibility-6.apk
-++ printf '<b>FuckAccessibility %s</b>\n<code>%s</code>' 1.0.6 5ac04ee
-+ CAPTION=$'<b>FuckAccessibility 1.0.6</b>\n<code>5ac04ee</code>'
-++ curl -sS -o /home/runner/work/_temp/tg.json -w '%{http_code}' -X POST https://api.telegram.org/bot8848378996:AAEDEAABzdV1Ige3g7Jx6HMnp6Ja3uWG7DM/sendDocument -F chat_id=-1003932484586 -F document=@/home/runner/work/_temp/FuckAccessibility-6.apk -F parse_mode=HTML -F $'caption=<b>FuckAccessibility 1.0.6</b>\n<code>5ac04ee</code>'
-curl: (26) Failed to open/read local data from file/application
-+ code=000

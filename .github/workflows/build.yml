@@ -87,7 +87,8 @@ jobs:
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
           git add ci-logs/apk-url.txt
-          git commit -m "ci: apk link for run ${{ github.run_number }} [skip ci]" || true
+          git commit -q -m "ci: apk link for run ${{ github.run_number }} [skip ci]" \
+            -- ci-logs/apk-url.txt || true
           git pull --rebase -q || true
           git push || true
 
@@ -111,6 +112,6 @@ jobs:
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"
           git add ci-logs
-          git commit -m "ci: build log for run ${{ github.run_number }} [skip ci]" || true
+          git commit -q -m "ci: build log for run ${{ github.run_number }} [skip ci]" -- ci-logs || true
           git pull --rebase -q || true
           git push || true
