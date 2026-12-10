@@ -265,16 +265,24 @@ public class Hook implements IXposedHookLoadPackage {
         return out;
     }
 
+    private static int getStringLogs;
+
     private void hookSettings() {
         // Some apps read the raw secure setting instead of asking AccessibilityManager.
         safe("secure.getString", () -> XposedHelpers.findAndHookMethod(Settings.Secure.class, "getString",
                 ContentResolver.class, String.class, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
-                        if (!KEY_LIST.equals(p.args[1])) return;
+                        String key = (String) p.args[1];
+                        boolean wanted = KEY_LIST.equals(key) || KEY_ENABLED.equals(key);
                         Object r = p.getResult();
-                        if (!(r instanceof String)) return;
-                        p.setResult(appCaller() ? "" : filterCsv((String) r));
+                        if (!wanted || !(r instanceof String)) return;
+                        boolean app = appCaller();
+                        if (Config.DEBUG && getStringLogs++ < ISENABLED_LOG_LIMIT) {
+                            log("getString(" + key + ") app=" + app + " real=" + r + " <- " + caller());
+                        }
+                        if (!KEY_LIST.equals(key)) return;
+                        p.setResult(app ? "" : filterCsv((String) r));
                     }
                 }));
 
@@ -332,7 +340,7 @@ public class Hook implements IXposedHookLoadPackage {
             protected void afterHookedMethod(MethodHookParam p) {
                 if (!KEY_ENABLED.equals(p.args[1])) return;
                 if (!appCaller()) return;
-                if (Config.DEBUG) log("getInt(" + p.args[1] + ") -> 0 (app) real=" + p.getResult());
+                if (Config.DEBUG) log("getInt(" + p.args[1] + ") -> 0 (app) real=" + p.getResult() + " <- " + caller());
                 p.setResult(0);
             }
         }));
