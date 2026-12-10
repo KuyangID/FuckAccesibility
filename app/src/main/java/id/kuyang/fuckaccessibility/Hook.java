@@ -58,6 +58,7 @@ public class Hook implements IXposedHookLoadPackage {
         boolean removed = false;
         for (Object info : in) {
             String pkg = pkgOf(info);
+            if (Config.DEBUG) log("  seen pkg=" + pkg + " id=" + safeId(info));
             if (Config.isHidden(pkg)) {
                 removed = true;
                 if (Config.DEBUG) log("-> hidden: " + pkg + " / " + safeId(info));
@@ -86,6 +87,7 @@ public class Hook implements IXposedHookLoadPackage {
             String pkg = entry.contains("/") ? entry.substring(0, entry.indexOf('/')) : entry;
             if (Config.isHidden(pkg)) {
                 removed = true;
+                if (Config.DEBUG) log("csv -> hidden: " + entry);
                 continue;
             }
             if (sb.length() > 0) sb.append(':');
@@ -247,10 +249,14 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 if (!KEY_ENABLED.equals(p.args[1])) return;
+                if (Config.DEBUG) log("getInt(" + p.args[1] + ")=" + p.getResult());
                 if (Integer.valueOf(1).equals(p.getResult())) {
                     Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
                             "getString", p.args[0], KEY_LIST);
-                    if (csv instanceof String && ((String) csv).isEmpty()) p.setResult(0);
+                    if (csv instanceof String && ((String) csv).isEmpty()) {
+                        p.setResult(0);
+                        if (Config.DEBUG) log("getInt forced 0");
+                    }
                 }
             }
         }));
