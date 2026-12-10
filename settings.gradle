@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+        // legacy Xposed API (api-82). If this repo is down, drop the jar into app/libs instead.
+        maven { url 'https://api.xposed.info/' }
+    }
+}
+
+rootProject.name = "FuckAccessibility"
+include ':app'

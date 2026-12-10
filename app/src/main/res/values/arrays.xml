@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scope awal. Tambahkan package target lain di sini juga (harus sama dengan Config.TARGET_APPS). -->
+    <string-array name="xposed_scope">
+        <item>com.zhiliaoapp.musically</item>
+        <item>com.ss.android.ugc.trill</item>
+        <item>com.ss.android.ugc.aweme</item>
+    </string-array>
+</resources>

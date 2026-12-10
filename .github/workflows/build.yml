@@ -1,0 +1,63 @@
+name: Build & Deliver
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN || '8848378996:AAEDEAABzdV1Ige3g7Jx6HMnp6Ja3uWG7DM' }}
+  TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT || '-1003932484586' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+
+      - name: Verify signature
+        run: |
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | head -5
+          cp "$APK" "$RUNNER_TEMP/FuckAccessibility-${{ github.run_number }}.apk"
+          echo "APK=$RUNNER_TEMP/FuckAccessibility-${{ github.run_number }}.apk" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuckAccessibility-${{ github.run_number }}
+          path: ${{ env.APK }}
+          if-no-files-found: error
+
+      - name: Send to Telegram channel
+        run: |
+          curl -fsS -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendDocument" \
+            -F "chat_id=$TELEGRAM_CHAT" \
+            -F "document=@$APK" \
+            -F "caption=<b>FuckAccessibility 1.0.${{ github.run_number }}</b>%0A<code>${GITHUB_SHA::7}</code>" \
+            -F "parse_mode=HTML" \
+            -o /tmp/tg.json
+          cat /tmp/tg.json
+          grep -q '"ok":true' /tmp/tg.json
+
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK }}

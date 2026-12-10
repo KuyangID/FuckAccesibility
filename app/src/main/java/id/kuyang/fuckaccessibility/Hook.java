@@ -1,0 +1,214 @@
+package id.kuyang.fuckaccessibility;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityServiceInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+
+/**
+ * Runs INSIDE the target app process only. The real accessibility connection still lives in
+ * the automation app's own process, so filtering the list here does not disable the automation.
+ *
+ * Ganti daftar target/service di {@link Config}.
+ */
+public class Hook implements IXposedHookLoadPackage {
+
+    private static final String TAG = "FuckAccessibility";
+
+    private static final String KEY_LIST = "enabled_accessibility_services";
+    private static final String KEY_ENABLED = "accessibility_enabled";
+
+    private static void log(String msg) {
+        XposedBridge.log(TAG + ": " + msg);
+    }
+
+    private static String pkgOf(AccessibilityServiceInfo info) {
+        try {
+            if (info.getResolveInfo() != null && info.getResolveInfo().serviceInfo != null) {
+                return info.getResolveInfo().serviceInfo.packageName;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            String id = info.getId(); // "pkg/.Service"
+            if (id != null && id.contains("/")) return id.substring(0, id.indexOf('/'));
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static List<AccessibilityServiceInfo> filter(List<AccessibilityServiceInfo> in) {
+        if (in == null || in.isEmpty()) return in;
+        List<AccessibilityServiceInfo> out = new ArrayList<>(in.size());
+        boolean removed = false;
+        for (AccessibilityServiceInfo info : in) {
+            String pkg = pkgOf(info);
+            if (Config.isHidden(pkg)) {
+                removed = true;
+                if (Config.DEBUG) log("-> hidden: " + pkg + " / " + safeId(info));
+                continue;
+            }
+            out.add(info);
+        }
+        return removed ? out : in;
+    }
+
+    private static String safeId(AccessibilityServiceInfo info) {
+        try {
+            return String.valueOf(info.getId());
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    private static String filterCsv(String csv) {
+        if (csv == null || csv.isEmpty()) return csv;
+        StringBuilder sb = new StringBuilder(csv.length());
+        boolean removed = false;
+        for (String entry : csv.split(":")) {
+            if (entry.isEmpty()) continue;
+            String pkg = entry.contains("/") ? entry.substring(0, entry.indexOf('/')) : entry;
+            if (Config.isHidden(pkg)) {
+                removed = true;
+                continue;
+            }
+            if (sb.length() > 0) sb.append(':');
+            sb.append(entry);
+        }
+        return removed ? sb.toString() : csv;
+    }
+
+    @Override
+    public void handleLoadPackage(LoadPackageParam lp) {
+        if (!Config.TARGET_SET.contains(lp.packageName)) return;
+        if (Config.DEBUG) log("hooked " + lp.packageName);
+
+        try {
+            hookManager();
+        } catch (Throwable t) {
+            log("manager hook failed: " + t);
+        }
+        try {
+            hookSettings();
+        } catch (Throwable t) {
+            log("settings hook failed: " + t);
+        }
+    }
+
+    private void hookManager() {
+        // New + old API surface that returns service objects.
+        hookList("getEnabledAccessibilityServiceList", int.class);
+        hookList("getInstalledAccessibilityServiceList");
+        hookList("getAccessibilityServiceList", int.class);
+
+        // Aggregate flags: become "off" when nothing visible is left.
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (!Boolean.TRUE.equals(p.getResult())) return;
+                        if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
+                    }
+                });
+
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isTouchExplorationEnabled",
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (!Boolean.TRUE.equals(p.getResult())) return;
+                        if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
+                    }
+                });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void hookList(String method, Class<?>... args) {
+        XposedHelpers.findAndHookMethod(AccessibilityManager.class, method, concat(args),
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        Object r = p.getResult();
+                        if (!(r instanceof List)) return;
+                        p.setResult(filter((List<AccessibilityServiceInfo>) r));
+                    }
+                });
+    }
+
+    private static Class<?>[] concat(Class<?>[] a) {
+        return a == null ? new Class<?>[0] : a;
+    }
+
+    private static int visibleEnabledCount(Object manager) {
+        try {
+            Object r = XposedHelpers.callMethod(manager, "getEnabledAccessibilityServiceList", 0);
+            return r instanceof List ? ((List<?>) r).size() : 1;
+        } catch (Throwable t) {
+            return 1; // fail open: don't claim accessibility is off
+        }
+    }
+
+    private void hookSettings() {
+        // Some apps read the raw secure setting instead of asking AccessibilityManager.
+        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getString",
+                ContentResolver.class, String.class, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (!KEY_LIST.equals(p.args[1])) return;
+                        Object r = p.getResult();
+                        if (r instanceof String) p.setResult(filterCsv((String) r));
+                    }
+                });
+
+        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getStringForUser",
+                ContentResolver.class, String.class, int.class, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (!KEY_LIST.equals(p.args[1])) return;
+                        Object r = p.getResult();
+                        if (r instanceof String) p.setResult(filterCsv((String) r));
+                    }
+                });
+
+        hookEnabledInt(ContentResolver.class, String.class, int.class);
+        hookEnabledInt(ContentResolver.class, String.class);
+
+        // API 33+ variant (the old one-arg variant still exists on older ROMs).
+        try {
+            XposedHelpers.findAndHookMethod(AccessibilityManager.class,
+                    "addAccessibilityStateChangeListener",
+                    Context.class, AccessibilityManager.AccessibilityStateChangeListener.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam p) {
+                            if (Config.DEBUG) log("state listener registered (api33)");
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void hookEnabledInt(Class<?>... args) {
+        XposedHelpers.findAndHookMethod(Settings.Secure.class, "getInt", args,
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                        if (!KEY_ENABLED.equals(p.args[1])) return;
+                        if (Integer.valueOf(1).equals(p.getResult())) {
+                            Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
+                                    "getString", p.args[0], KEY_LIST);
+                            if (csv instanceof String && ((String) csv).isEmpty()) p.setResult(0);
+                        }
+                    }
+                });
+    }
+}
