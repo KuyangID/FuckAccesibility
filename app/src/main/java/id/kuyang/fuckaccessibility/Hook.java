@@ -181,12 +181,19 @@ public class Hook implements IXposedHookLoadPackage {
             "android.", "com.android.internal.", "libcore.", "java.", "javax.", "dalvik.", "sun."
     };
 
-    /** Index frame pertama yang bukan Xposed/module kita, atau -1. */
+    /**
+     * Index frame pertama yang bukan pembungkus hook, atau -1. Selain frame Xposed/module,
+     * stub LSPosed ikut dilewati: kelasnya "LSPHooker_*" dan kelas callback-nya "J", kalau
+     * tidak dilewati keduanya selalu terbaca sebagai "kode app" dan framework jadi ikut mati.
+     */
     private static int callerIndex(StackTraceElement[] st) {
         for (int i = 0; i < st.length; i++) {
             String cn = st[i].getClassName();
             if (cn.startsWith("de.robv.android.xposed")
-                    || cn.startsWith("id.kuyang.fuckaccessibility")) {
+                    || cn.startsWith("id.kuyang.fuckaccessibility")
+                    || cn.contains("LSPHooker_")
+                    || cn.endsWith("$Hooker")
+                    || cn.equals("J")) {
                 continue;
             }
             return i;
