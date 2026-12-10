@@ -40,7 +40,14 @@ jobs:
         run: |
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | head -5
+          CERTS=$("$BT/apksigner" verify --print-certs "$APK")
+          echo "$CERTS" | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
+          # Signature harus selalu sama, kalau tidak update APK tidak bisa menimpa yang lama.
+          WANT="2a89c6997006fb42f6d777e6a7b7fc0a6972ccc1a7f86a54d019c1125bf144d8"
+          GOT=$(echo "$CERTS" | grep -i 'SHA-256 digest:' | head -1 \
+            | sed 's/.*digest: *//' | tr -d ':\r ' | tr 'A-F' 'a-f')
+          echo "cert-sha256=$GOT"
+          [ "$GOT" = "$WANT" ] || { echo "SIGNATURE CHANGED"; exit 1; }
           cp "$APK" "$RUNNER_TEMP/FuckAccessibility-${{ github.run_number }}.apk"
           echo "APK=$RUNNER_TEMP/FuckAccessibility-${{ github.run_number }}.apk" >> "$GITHUB_ENV"
 
@@ -57,12 +64,13 @@ jobs:
           ls -l "$APK"
           CAPTION=$(printf '<b>FuckAccessibility %s</b>\n<code>%s</code>' \
             "1.0.${{ github.run_number }}" "${GITHUB_SHA::7}")
+          # --form-string wajib: caption diawali '<', kalau pakai -F curl mengira itu file.
           code=$(curl -sS -o "$RUNNER_TEMP/tg.json" -w '%{http_code}' \
             -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendDocument" \
             -F "chat_id=$TELEGRAM_CHAT" \
             -F "document=@$APK" \
-            -F "parse_mode=HTML" \
-            -F "caption=$CAPTION")
+            --form-string "parse_mode=HTML" \
+            --form-string "caption=$CAPTION")
           echo "http=$code"
           cat "$RUNNER_TEMP/tg.json"; echo
           grep -q '"ok":true' "$RUNNER_TEMP/tg.json"
