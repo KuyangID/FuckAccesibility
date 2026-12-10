@@ -182,23 +182,26 @@ public class Hook implements IXposedHookLoadPackage {
     };
 
     /**
-     * Index frame pertama yang bukan pembungkus hook, atau -1. Selain frame Xposed/module,
-     * stub LSPosed ikut dilewati: kelasnya "LSPHooker_*" dan kelas callback-nya "J", kalau
-     * tidak dilewati keduanya selalu terbaca sebagai "kode app" dan framework jadi ikut mati.
+     * Index frame pertama yang bukan pembungkus hook, atau -1. Kelas Xposed di sini
+     * ter-obfuscate ("lNqhBs.HY.SLKNwDykgCxI.XposedBridge"), jadi dicocokkan lewat potongan
+     * nama; stub LSPosed pakai "LSPHooker_" dan callback-nya kelas "J". Kalau tidak
+     * dilewati, semuanya terbaca sebagai "kode app" dan framework ikut dimatikan.
      */
     private static int callerIndex(StackTraceElement[] st) {
         for (int i = 0; i < st.length; i++) {
-            String cn = st[i].getClassName();
-            if (cn.startsWith("de.robv.android.xposed")
-                    || cn.startsWith("id.kuyang.fuckaccessibility")
-                    || cn.contains("LSPHooker_")
-                    || cn.endsWith("$Hooker")
-                    || cn.equals("J")) {
-                continue;
-            }
+            if (isHookFrame(st[i].getClassName())) continue;
             return i;
         }
         return -1;
+    }
+
+    private static boolean isHookFrame(String cn) {
+        return cn.contains("Xposed")
+                || cn.contains("LSPHooker_")
+                || cn.endsWith("$Hooker")
+                || cn.equals("J")
+                || cn.startsWith("de.robv.android.xposed")
+                || cn.startsWith("id.kuyang.fuckaccessibility");
     }
 
     private static boolean appCaller() {
@@ -223,7 +226,7 @@ public class Hook implements IXposedHookLoadPackage {
             int idx = callerIndex(st);
             if (idx < 0) return "?";
             StringBuilder sb = new StringBuilder();
-            for (int i = idx; i < st.length && i < idx + 3; i++) {
+            for (int i = idx; i < st.length && i < idx + 6; i++) {
                 if (i > idx) sb.append(" > ");
                 sb.append(st[i].getClassName()).append('.').append(st[i].getMethodName());
             }
