@@ -192,7 +192,7 @@ public class Hook implements IXposedHookLoadPackage {
             if (isHookFrame(st[i].getClassName())) continue;
             return i;
         }
-        return -1;
+        return st.length;
     }
 
     private static boolean isHookFrame(String cn) {
@@ -208,7 +208,7 @@ public class Hook implements IXposedHookLoadPackage {
         try {
             StackTraceElement[] st = new Throwable().getStackTrace();
             int idx = callerIndex(st);
-            if (idx < 0) return true;
+            if (idx >= st.length) return true;
             String cn = st[idx].getClassName();
             for (String p : FRAMEWORK_PREFIXES) {
                 if (cn.startsWith(p)) return false;
@@ -226,9 +226,10 @@ public class Hook implements IXposedHookLoadPackage {
             int idx = callerIndex(st);
             if (idx < 0) return "?";
             if (idx >= st.length) {
-                StringBuilder sb = new StringBuilder("ALLHOOK len=" + st.length + " tail=");
-                for (int i = Math.max(0, st.length - 8); i < st.length; i++) {
-                    sb.append(st[i].getClassName()).append('#').append(st[i].getMethodName()).append(" | ");
+                StringBuilder sb = new StringBuilder("ALLHOOK len=" + st.length + " :");
+                for (int i = 0; i < st.length; i++) {
+                    StackTraceElement e = st[i];
+                    sb.append(' ').append(i).append('=').append(e.getClassName()).append('#').append(e.getMethodName());
                 }
                 return sb.toString();
             }
