@@ -79,6 +79,22 @@ Karena keystore + password ada di repo publik, ini identitas build pribadi, buka
 
 Semua hook hanya aktif di proses package target (`Config.TARGET_SET`).
 
+## Hasil uji (2026-12-10)
+
+Build release run 21 (commit `405f0ee`, `DEBUG = false`), module aktif, scope TikTok:
+
+- `hooked com.ss.android.ugc.trill` di `/data/adb/lspd/log/modules_*.log`.
+- `uiautomator dump` di feed TikTok tetap penuh: 185–207 node, 15–17 node teks berisi
+  konten asli (author, caption, jumlah like/komentar/share, judul sound).
+- MacroDroid tetap membaca layar: log `SystemLogEntry` berisi
+  `Screen Content (On Screen) [Following: TikTok]` lalu `Popup Message 'ACCESSIBILITY WORKS'`.
+- Daftar service tidak berubah dari sisi MacroDroid: `dumpsys accessibility` tetap
+  menampilkan MacroDroid + UI Interaction sebagai *bound*.
+
+Catatan: trigger screen content MacroDroid baru dievaluasi saat ada event window
+(mis. buka/tutup app). Diam di satu video sambil mengetuk layar belum tentu memicu.
+
+
 ## Kalau masih terdeteksi
 
 1. App bisa memakai binder langsung (`AccessibilityManager.mService`). Hook field itu dan

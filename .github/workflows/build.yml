@@ -98,9 +98,9 @@ jobs:
         with:
           files: ${{ env.APK }}
 
-      # Publikasi log kalau ada step yang gagal, supaya bisa dibaca tanpa login.
+      # Selalu publikasikan log run terakhir, supaya bisa dibaca tanpa login.
       - name: Publish logs
-        if: failure()
+        if: always()
         run: |
           mkdir -p ci-logs
           if [ -f "$RUNNER_TEMP/build.log" ]; then tail -c 60000 "$RUNNER_TEMP/build.log" > ci-logs/last-build.log; fi
