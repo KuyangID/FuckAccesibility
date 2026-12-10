@@ -28,31 +28,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: SDK sanity check
-        run: |
-          echo "sdk=$ANDROID_SDK_ROOT"
-          ls "$ANDROID_SDK_ROOT/platforms" || true
-          J="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
-          ls -l "$J" || true
-          unzip -l "$J" | grep -c 'accessibility/AccessibilityServiceInfo.class' || true
-
       - name: Build release APK
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace \
             -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} \
             2>&1 | tee "$RUNNER_TEMP/build.log"
-
-      - name: Publish build log
-        if: failure()
-        run: |
-          mkdir -p ci-logs
-          tail -c 60000 "$RUNNER_TEMP/build.log" > ci-logs/last-build.log
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add ci-logs/last-build.log
-          git commit -m "ci: build log for run ${{ github.run_number }} [skip ci]" || true
-          git push
 
       - name: Verify signature
         run: |
@@ -70,17 +51,35 @@ jobs:
 
       - name: Send to Telegram channel
         run: |
-          curl -fsS -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendDocument" \
+          CAPTION=$(printf '<b>FuckAccessibility %s</b>\n<code>%s</code>' \
+            "1.0.${{ github.run_number }}" "${GITHUB_SHA::7}")
+          curl -sS -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendDocument" \
             -F "chat_id=$TELEGRAM_CHAT" \
             -F "document=@$APK" \
-            -F "caption=<b>FuckAccessibility 1.0.${{ github.run_number }}</b>%0A<code>${GITHUB_SHA::7}</code>" \
             -F "parse_mode=HTML" \
-            -o /tmp/tg.json
-          cat /tmp/tg.json
-          grep -q '"ok":true' /tmp/tg.json
+            -F "caption=$CAPTION" \
+            -o "$RUNNER_TEMP/tg.json"
+          cat "$RUNNER_TEMP/tg.json"; echo
+          grep -q '"ok":true' "$RUNNER_TEMP/tg.json"
 
       - name: Attach to GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ env.APK }}
+
+      # Publikasi log kalau ada step yang gagal, supaya bisa dibaca tanpa login.
+      - name: Publish logs
+        if: failure()
+        run: |
+          mkdir -p ci-logs
+          [ -f "$RUNNER_TEMP/build.log" ] && tail -c 60000 "$RUNNER_TEMP/build.log" > ci-logs/last-build.log
+          [ -f "$RUNNER_TEMP/tg.json" ] && cp "$RUNNER_TEMP/tg.json" ci-logs/tg-response.json
+          curl -sS "https://api.telegram.org/bot$TELEGRAM_TOKEN/getMe" -o ci-logs/tg-getme.json || true
+          curl -sS "https://api.telegram.org/bot$TELEGRAM_TOKEN/getChat?chat_id=$TELEGRAM_CHAT" \
+            -o ci-logs/tg-getchat.json || true
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add ci-logs
+          git commit -m "ci: build log for run ${{ github.run_number }} [skip ci]" || true
+          git push
