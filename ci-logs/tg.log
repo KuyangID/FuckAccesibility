@@ -1,12 +1,12 @@
-+ ls -l /home/runner/work/_temp/FuckAccessibility-30.apk
--rw-r--r-- 1 runner runner 16424 Dec 10 08:30 /home/runner/work/_temp/FuckAccessibility-30.apk
-++ printf '<b>FuckAccessibility %s</b>\n<code>%s</code>' 1.0.30 6055beb
-+ CAPTION=$'<b>FuckAccessibility 1.0.30</b>\n<code>6055beb</code>'
-++ curl -sS -o /home/runner/work/_temp/tg.json -w '%{http_code}' -X POST https://api.telegram.org/bot8848378996:AAEDEAABzdV1Ige3g7Jx6HMnp6Ja3uWG7DM/sendDocument -F chat_id=-1003932484586 -F document=@/home/runner/work/_temp/FuckAccessibility-30.apk --form-string parse_mode=HTML --form-string $'caption=<b>FuckAccessibility 1.0.30</b>\n<code>6055beb</code>'
++ ls -l /home/runner/work/_temp/FuckAccessibility-31.apk
+-rw-r--r-- 1 runner runner 16364 Dec 10 08:38 /home/runner/work/_temp/FuckAccessibility-31.apk
+++ printf '<b>FuckAccessibility %s</b>\n<code>%s</code>' 1.0.31 0518fdd
++ CAPTION=$'<b>FuckAccessibility 1.0.31</b>\n<code>0518fdd</code>'
+++ curl -sS -o /home/runner/work/_temp/tg.json -w '%{http_code}' -X POST https://api.telegram.org/bot8848378996:AAEDEAABzdV1Ige3g7Jx6HMnp6Ja3uWG7DM/sendDocument -F chat_id=-1003932484586 -F document=@/home/runner/work/_temp/FuckAccessibility-31.apk --form-string parse_mode=HTML --form-string $'caption=<b>FuckAccessibility 1.0.31</b>\n<code>0518fdd</code>'
 + code=200
 + echo http=200
 http=200
 + cat /home/runner/work/_temp/tg.json
-{"ok":true,"result":{"message_id":666,"sender_chat":{"id":-1003932484586,"title":"PrivateBuilds","type":"channel"},"chat":{"id":-1003932484586,"title":"PrivateBuilds","type":"channel"},"date":1796891442,"document":{"file_name":"FuckAccessibility-30.apk","mime_type":"application/octet-stream","file_id":"BQACAgUAAyEGAATqZPPqAAICmmsaYzKnJxxOufiEtN21BVG8DANeAAJPIwACf8nQVCYucYuP4ikuPQQ","file_unique_id":"AgADTyMAAn_J0FQ","file_size":16424},"caption":"FuckAccessibility 1.0.30\n6055beb","caption_entities":[{"offset":0,"length":24,"type":"bold"},{"offset":25,"length":7,"type":"code"}]}}+ echo
+{"ok":true,"result":{"message_id":667,"sender_chat":{"id":-1003932484586,"title":"PrivateBuilds","type":"channel"},"chat":{"id":-1003932484586,"title":"PrivateBuilds","type":"channel"},"date":1796891895,"document":{"file_name":"FuckAccessibility-31.apk","mime_type":"application/octet-stream","file_id":"BQACAgUAAyEGAATqZPPqAAICm2saZPfYBGJ1BeKdCdH5y_D8IPgbAAJbIwACf8nQVIRCiTvGmvcVPQQ","file_unique_id":"AgADWyMAAn_J0FQ","file_size":16364},"caption":"FuckAccessibility 1.0.31\n0518fdd","caption_entities":[{"offset":0,"length":24,"type":"bold"},{"offset":25,"length":7,"type":"code"}]}}+ echo
 
 + grep -q '"ok":true' /home/runner/work/_temp/tg.json
