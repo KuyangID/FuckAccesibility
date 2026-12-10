@@ -25,14 +25,14 @@ public final class Config {
 
     /** Service yang disembunyikan. Cocokkan per prefix package (termasuk sub-package). */
     public static final String[] HIDDEN_PREFIXES = {
-            "com.macrodroid"
+            "com.arlosoft.macrodroid",   // MacroDroid (nama paket asli)
             // "net.dinglisch.android.taskerm",
             // "com.joaomgcd.autoinput",
             // "com.llamalab.automate"
     };
 
     /** false kalau sudah stabil, biar logcat bersih. */
-    public static final boolean DEBUG = false;
+    public static final boolean DEBUG = true;
 
     public static final Set<String> TARGET_SET = new HashSet<>(TARGET_APPS);
 
@@ -47,3 +47,4 @@ public final class Config {
     private Config() {
     }
 }
+

@@ -20,7 +20,8 @@ jadi module ini kecil dan tidak menyentuh system_server.
 Semua di `app/src/main/java/id/kuyang/fuckaccessibility/Config.java`:
 
 - `TARGET_APPS` — package app yang mau dibohongi (contoh lain sudah dikomentari).
-- `HIDDEN_PREFIXES` — package/service accessibility yang disembunyikan (prefix match).
+- `HIDDEN_PREFIXES` - package/service accessibility yang disembunyikan (prefix match,
+  mis. `com.arlosoft.macrodroid`).
 - `DEBUG` — matikan kalau sudah stabil.
 
 Kalau menambah target, **tambahkan package yang sama di `res/values/arrays.xml`** supaya
