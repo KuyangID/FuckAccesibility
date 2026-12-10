@@ -64,18 +64,24 @@ Karena keystore + password ada di repo publik, ini identitas build pribadi, buka
 
 | Target | Tujuan |
 |---|---|
-| `AccessibilityManager.getEnabledAccessibilityServiceList(int)` | sumber utama deteksi (service tersembunyi dibuang) |
-| `getInstalledAccessibilityServiceList()` / `getAccessibilityServiceList(int)` | daftar service terpasang |
-| `AccessibilityManager.isEnabled()` / `isTouchExplorationEnabled()` | hanya dicatat, nilainya **tidak** diubah |
-| `Settings.Secure.getString/getStringForUser("enabled_accessibility_services")` | baca setting mentah (CSV difilter) |
-| `Settings.Secure.getInt("accessibility_enabled")` | hanya dicatat, nilainya **tidak** diubah |
+| `AccessibilityManager.getEnabledAccessibilityServiceList(int)` | sumber utama deteksi; untuk kode app hasilnya **kosong**, untuk framework disaring |
+| `getInstalledAccessibilityServiceList()` / `getAccessibilityServiceList(int)` | daftar service terpasang; sama, kosong untuk kode app |
+| `AccessibilityManager.isEnabled()` / `isTouchExplorationEnabled()` | **`false`** untuk kode app |
+| `Settings.Secure.getString/getStringForUser("enabled_accessibility_services")` | baca setting mentah; `""` untuk kode app, CSV disaring untuk framework |
+| `Settings.Secure.getInt("accessibility_enabled")` | **`0`** untuk kode app |
+| `ContentResolver.query("content://settings/secure")` | jalur pintas yang melewati `Settings`; nilai a11y dikosongkan untuk kode app |
 
-> **Kenapa `isEnabled()` tidak dipaksa `false`?** Framework sendiri memakai nilai itu:
-> `View.computeImportantForAccessibility()` menurunkan `AUTO` menjadi `NO_HIDE_DESCENDANTS`
-> saat accessibility dianggap mati, sehingga seluruh view tree hilang dan pembaca layar
-> (uiautomator, MacroDroid `readScreenContents`) dapat *null root*. Di banyak ROM
-> `getEnabledAccessibilityServiceList(0)` juga memang kosong, jadi aturan "paksa mati kalau
-> daftar kosong" selalu kena. Cukup sembunyikan service kita, status biarkan hidup.
+> **Kenapa pemanggil dibedakan (`appCaller()`)?** Kode app (detektor) harus melihat
+> accessibility **mati**, sementara framework harus tetap melihatnya **hidup**:
+> `View.notifyViewAccessibilityStateChangedIfNeeded()` berhenti total kalau
+> `AccessibilityManager.isEnabled() == false` dan `sendAccessibilityEvent()` melempar
+> `IllegalStateException`, sehingga tidak ada event yang sampai ke MacroDroid.
+> `View.computeImportantForAccessibility()` juga menurunkan `AUTO` menjadi
+> `NO_HIDE_DESCENDANTS` saat a11y mati, jadi seluruh view tree bisa hilang dan pembaca layar
+> (uiautomator, MacroDroid `readScreenContents`) dapat *null root*.
+> Jadi `isEnabled()` mengembalikan `false` hanya bila frame pemanggil pertama berasal dari app
+> (bukan `android.*`/`com.android.internal.*`/`java.*`), dan nilai asli dipakai untuk framework.
+> Efeknya: detektor melihat mati, event + view tree tetap hidup.
 
 Semua hook hanya aktif di proses package target (`Config.TARGET_SET`).
 

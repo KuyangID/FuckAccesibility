@@ -2,10 +2,16 @@ package id.kuyang.fuckaccessibility;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityManager;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -129,23 +135,21 @@ public class Hook implements IXposedHookLoadPackage {
         safe("serviceList", () -> hookList("getAccessibilityServiceList", int.class));
 
         /*
-         * isEnabled / isTouchExplorationEnabled sengaja TIDAK dipaksa false.
+         * isEnabled / isTouchExplorationEnabled dipaksa false HANYA untuk pemanggil app
+         * (lihat appCaller()). Pemanggil framework tetap dapat nilai asli supaya event
+         * a11y dari View tetap dikirim dan tree tetap bisa dibaca MacroDroid.
          *
-         * Di ROM ini getEnabledAccessibilityServiceList(0) memang selalu mengembalikan list
-         * kosong (flag feedback 0 tidak match feedbackType apa pun), jadi aturan lama
-         * "kalau tidak ada service yang terlihat, paksa accessibility mati" selalu kena.
-         * Padahal View.computeImportantForAccessibility() menurunkan AUTO menjadi
-         * NO_HIDE_DESCENDANTS ketika AccessibilityManager.isEnabled() == false, sehingga
-         * seluruh view tree hilang dan uiautomator/MacroDroid dapat null root.
-         *
-         * Jadi status "accessibility hidup" dibiarkan apa adanya; yang disembunyikan hanya
-         * service kita di daftar service + CSV settings.
+         * Catatan lama: getEnabledAccessibilityServiceList(0) di ROM ini selalu kosong,
+         * jadi dulu semua service dianggap mati; sekarang list/CSV tetap difilter dan
+         * status "mati" hanya disajikan ke kode app.
          */
         safe("isEnabled", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
-                        if (Config.DEBUG) log("isEnabled=" + p.getResult());
+                        if (!appCaller()) return;
+                        if (Config.DEBUG) log("isEnabled -> false (app) real=" + p.getResult() + " <- " + caller());
+                        p.setResult(Boolean.FALSE);
                     }
                 }));
 
@@ -155,18 +159,60 @@ public class Hook implements IXposedHookLoadPackage {
                         new XC_MethodHook() {
                             @Override
                             protected void afterHookedMethod(MethodHookParam p) {
-                                if (Config.DEBUG) log("isTouchExplorationEnabled=" + p.getResult());
+                                if (!appCaller()) return;
+                                if (Config.DEBUG) log("isTouchExplorationEnabled -> false (app)");
+                                p.setResult(Boolean.FALSE);
                             }
                         }));
+    }
+
+    /**
+     * Framework sendiri WAJIB tetap melihat accessibility hidup: View.notifyViewAccessibility
+     * StateChangedIfNeeded() berhenti total kalau isEnabled() == false, sehingga tidak ada
+     * event yang dikirim ke MacroDroid dan tree jadi tidak terbaca. Jadi nilai asli hanya
+     * dipakai kalau pemanggilnya framework; kode app/SDK (detektor TikTok) selalu "mati".
+     */
+    private static final String[] FRAMEWORK_PREFIXES = {
+            "android.", "com.android.internal.", "libcore.", "java.", "javax.", "dalvik.", "sun."
+    };
+
+    /** Index frame pertama yang bukan Xposed/module kita, atau -1. */
+    private static int callerIndex(StackTraceElement[] st) {
+        for (int i = 0; i < st.length; i++) {
+            String cn = st[i].getClassName();
+            if (cn.startsWith("de.robv.android.xposed")
+                    || cn.startsWith("id.kuyang.fuckaccessibility")) {
+                continue;
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    private static boolean appCaller() {
+        try {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            int idx = callerIndex(st);
+            if (idx < 0) return true;
+            String cn = st[idx].getClassName();
+            for (String p : FRAMEWORK_PREFIXES) {
+                if (cn.startsWith(p)) return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     /** Beberapa frame pemanggil, biar kelihatan app memanggil dari mana. */
     private static String caller() {
         try {
             StackTraceElement[] st = new Throwable().getStackTrace();
+            int idx = callerIndex(st);
+            if (idx < 0) return "?";
             StringBuilder sb = new StringBuilder();
-            for (int i = 2; i < st.length && i < 6; i++) {
-                if (i > 2) sb.append(" > ");
+            for (int i = idx; i < st.length && i < idx + 3; i++) {
+                if (i > idx) sb.append(" > ");
                 sb.append(st[i].getClassName()).append('.').append(st[i].getMethodName());
             }
             return sb.toString();
@@ -180,8 +226,12 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 Object r = p.getResult();
-                if (Config.DEBUG) log(method + " returned " + (r instanceof List ? ((List<?>) r).size() : "?"));
                 if (!(r instanceof List)) return;
+                if (appCaller()) {
+                    if (Config.DEBUG) log(method + " -> empty (app) real=" + ((List<?>) r).size());
+                    p.setResult(Collections.emptyList());
+                    return;
+                }
                 List<?> out = filter((List<?>) r);
                 if (Config.DEBUG) log(method + " now " + out.size());
                 p.setResult(out);
@@ -208,7 +258,8 @@ public class Hook implements IXposedHookLoadPackage {
                     protected void afterHookedMethod(MethodHookParam p) {
                         if (!KEY_LIST.equals(p.args[1])) return;
                         Object r = p.getResult();
-                        if (r instanceof String) p.setResult(filterCsv((String) r));
+                        if (!(r instanceof String)) return;
+                        p.setResult(appCaller() ? "" : filterCsv((String) r));
                     }
                 }));
 
@@ -219,12 +270,16 @@ public class Hook implements IXposedHookLoadPackage {
                             protected void afterHookedMethod(MethodHookParam p) {
                                 if (!KEY_LIST.equals(p.args[1])) return;
                                 Object r = p.getResult();
-                                if (r instanceof String) p.setResult(filterCsv((String) r));
+                                if (!(r instanceof String)) return;
+                                p.setResult(appCaller() ? "" : filterCsv((String) r));
                             }
                         }));
 
         safe("secure.getInt/3", () -> hookEnabledInt(ContentResolver.class, String.class, int.class));
         safe("secure.getInt/2", () -> hookEnabledInt(ContentResolver.class, String.class));
+
+        // Detector yang malas bisa query Settings.Secure langsung, melewati getString.
+        safe("resolver.query", () -> hookSecureQuery());
 
         // Listener: varian 2-arg (Context) baru ada di API 31+, varian 1-arg ada di semua versi.
         safe("stateListener", () -> hookListener("AccessibilityStateChangeListener", null));
@@ -261,9 +316,61 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 if (!KEY_ENABLED.equals(p.args[1])) return;
-                // Nilai tidak diubah (lihat catatan di hookManager), cuma dicatat saat debug.
-                if (Config.DEBUG) log("getInt(" + p.args[1] + ")=" + p.getResult() + " <- " + caller());
+                if (!appCaller()) return;
+                if (Config.DEBUG) log("getInt(" + p.args[1] + ") -> 0 (app) real=" + p.getResult());
+                p.setResult(0);
             }
         }));
+    }
+
+    private static final String SECURE_URI = "content://settings/secure";
+
+    private void hookSecureQuery() {
+        XC_MethodHook cb = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam p) {
+                Object uri = p.args[0];
+                if (!(uri instanceof Uri) || !SECURE_URI.equals(uri.toString())) return;
+                if (!appCaller()) return;
+                Object r = p.getResult();
+                if (r instanceof Cursor) p.setResult(blankA11y((Cursor) r));
+            }
+        };
+        safe("query/5", () -> XposedHelpers.findAndHookMethod(ContentResolver.class, "query",
+                with(new Class<?>[]{Uri.class, String[].class, String.class, String[].class, String.class}, cb)));
+        safe("query/cancel", () -> XposedHelpers.findAndHookMethod(ContentResolver.class, "query",
+                with(new Class<?>[]{Uri.class, String[].class, String.class, String[].class, String.class,
+                        CancellationSignal.class}, cb)));
+        safe("query/bundle", () -> XposedHelpers.findAndHookMethod(ContentResolver.class, "query",
+                with(new Class<?>[]{Uri.class, String[].class, String.class, String[].class, String.class,
+                        Bundle.class}, cb)));
+        safe("query/cancelBundle", () -> XposedHelpers.findAndHookMethod(ContentResolver.class, "query",
+                with(new Class<?>[]{Uri.class, String[].class, String.class, String[].class, String.class,
+                        Bundle.class, CancellationSignal.class}, cb)));
+    }
+
+    /** Salin cursor apa adanya, tapi kosongkan nilai a11y supaya terbaca "mati". */
+    private static Cursor blankA11y(Cursor c) {
+        int name = c.getColumnIndex("name");
+        int value = c.getColumnIndex("value");
+        if (name < 0 || value < 0) return c;
+        String[] cols = c.getColumnNames();
+        MatrixCursor out = new MatrixCursor(cols, c.getCount());
+        boolean done = false;
+        try {
+            while (c.moveToNext()) {
+                Object[] row = new Object[cols.length];
+                for (int i = 0; i < cols.length; i++) row[i] = c.getString(i);
+                Object n = row[name];
+                if (KEY_LIST.equals(n)) row[value] = "";
+                else if (KEY_ENABLED.equals(n)) row[value] = "0";
+                out.addRow(row);
+            }
+            done = true;
+        } catch (Throwable ignored) {
+        }
+        if (!done) return c; // cursor asli belum habis/tertutup
+        c.close();
+        return out;
     }
 }

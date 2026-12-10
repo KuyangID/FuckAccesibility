@@ -43,7 +43,7 @@ public final class Config {
     };
 
     /** false kalau sudah stabil, biar logcat bersih. */
-    public static final boolean DEBUG = false;
+    public static final boolean DEBUG = true;
 
     public static final Set<String> TARGET_SET = new HashSet<>(TARGET_APPS);
 
