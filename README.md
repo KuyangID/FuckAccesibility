@@ -32,8 +32,8 @@ CI (GitHub Actions) yang build, bukan manual:
 
 - Push ke `main` atau tag `v*` → `assembleRelease` → verifikasi signature → upload artifact
   → kirim APK ke channel Telegram → (kalau tag) lampirkan ke GitHub Release.
-- `TELEGRAM_TOKEN` / `TELEGRAM_CHAT` bisa dioverride lewat repo Secrets; kalau kosong pakai
-  nilai default di workflow.
+- Token bot + chat id ditulis langsung di `env:` workflow (bukan secret) supaya CI dan lokal
+  memakai kredensial yang sama.
 
 Build lokal (opsional): buka di Android Studio (JDK 17, compileSdk 34) lalu
 `Build > Build APK(s)`. Butuh `keystore.properties` + `keystore.jks` (sudah ada di repo).
