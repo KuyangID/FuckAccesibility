@@ -1,4 +1,4 @@
-﻿package id.kuyang.fuckaccessibility;
+package id.kuyang.fuckaccessibility;
 
 import java.util.Arrays;
 import java.util.HashSet;
