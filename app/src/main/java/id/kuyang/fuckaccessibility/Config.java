@@ -1,4 +1,4 @@
-package id.kuyang.fuckaccessibility;
+﻿package id.kuyang.fuckaccessibility;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -32,7 +32,7 @@ public final class Config {
     };
 
     /** false kalau sudah stabil, biar logcat bersih. */
-    public static final boolean DEBUG = true;
+    public static final boolean DEBUG = false;
 
     public static final Set<String> TARGET_SET = new HashSet<>(TARGET_APPS);
 
@@ -47,4 +47,5 @@ public final class Config {
     private Config() {
     }
 }
+
 
