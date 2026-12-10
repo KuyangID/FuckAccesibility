@@ -32,7 +32,14 @@ public final class Config {
     };
 
     /** false kalau sudah stabil, biar logcat bersih. */
-    public static final boolean DEBUG = false;
+    public static final boolean DEBUG = true;
+
+    /**
+     * true  -> app target benar-benar dibuat percaya bahwa accessibility MATI
+     *          (isEnabled/isTouchExplorationEnabled/accessibility_enabled dipaksa false).
+     * false -> hanya service kita yang dihapus dari daftar, status accessibility dibiarkan apa adanya.
+     */
+    public static final boolean FORCE_OFF = false;
 
     public static final Set<String> TARGET_SET = new HashSet<>(TARGET_APPS);
 

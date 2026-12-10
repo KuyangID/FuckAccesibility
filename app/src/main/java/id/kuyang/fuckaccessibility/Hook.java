@@ -128,14 +128,15 @@ public class Hook implements IXposedHookLoadPackage {
         safe("installedList", () -> hookList("getInstalledAccessibilityServiceList"));
         safe("serviceList", () -> hookList("getAccessibilityServiceList", int.class));
 
-        // Aggregate flags: become "off" when nothing visible is left.
+        // Aggregate flags: only forced off when FORCE_OFF and nothing visible is left.
         safe("isEnabled", () -> XposedHelpers.findAndHookMethod(AccessibilityManager.class, "isEnabled",
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
-                        if (Config.DEBUG) log("isEnabled raw=" + p.getResult());
                         if (!Boolean.TRUE.equals(p.getResult())) return;
-                        if (visibleEnabledCount(p.thisObject) == 0) {
+                        int n = visibleEnabledCount(p.thisObject);
+                        if (Config.DEBUG) log("isEnabled raw=" + p.getResult() + " visible=" + n + " <- " + caller());
+                        if (Config.FORCE_OFF && n == 0) {
                             p.setResult(false);
                             if (Config.DEBUG) log("isEnabled forced false");
                         }
@@ -149,9 +150,26 @@ public class Hook implements IXposedHookLoadPackage {
                             @Override
                             protected void afterHookedMethod(MethodHookParam p) {
                                 if (!Boolean.TRUE.equals(p.getResult())) return;
-                                if (visibleEnabledCount(p.thisObject) == 0) p.setResult(false);
+                                int n = visibleEnabledCount(p.thisObject);
+                                if (Config.DEBUG) log("isTouchExplorationEnabled raw=true visible=" + n + " <- " + caller());
+                                if (Config.FORCE_OFF && n == 0) p.setResult(false);
                             }
                         }));
+    }
+
+    /** Beberapa frame pemanggil, biar kelihatan app memanggil dari mana. */
+    private static String caller() {
+        try {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 2; i < st.length && i < 6; i++) {
+                if (i > 2) sb.append(" > ");
+                sb.append(st[i].getClassName()).append('.').append(st[i].getMethodName());
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "?";
+        }
     }
 
     private void hookList(String method, Class<?>... args) {
@@ -249,7 +267,8 @@ public class Hook implements IXposedHookLoadPackage {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
                 if (!KEY_ENABLED.equals(p.args[1])) return;
-                if (Config.DEBUG) log("getInt(" + p.args[1] + ")=" + p.getResult());
+                if (Config.DEBUG) log("getInt(" + p.args[1] + ")=" + p.getResult() + " <- " + caller());
+                if (!Config.FORCE_OFF) return;
                 if (Integer.valueOf(1).equals(p.getResult())) {
                     Object csv = XposedHelpers.callStaticMethod(Settings.Secure.class,
                             "getString", p.args[0], KEY_LIST);
