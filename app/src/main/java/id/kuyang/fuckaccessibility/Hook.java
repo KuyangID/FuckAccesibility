@@ -128,6 +128,9 @@ public class Hook implements IXposedHookLoadPackage {
         }
     }
 
+    private static int isEnabledLogs;
+    private static final int ISENABLED_LOG_LIMIT = 40;
+
     private void hookManager() {
         // New + old API surface that returns service objects.
         safe("enabledList", () -> hookList("getEnabledAccessibilityServiceList", int.class));
@@ -148,7 +151,9 @@ public class Hook implements IXposedHookLoadPackage {
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
                         if (!appCaller()) return;
-                        if (Config.DEBUG) log("isEnabled -> false (app) real=" + p.getResult() + " <- " + caller());
+                        if (Config.DEBUG && isEnabledLogs++ < ISENABLED_LOG_LIMIT) {
+                            log("isEnabled -> false (app) real=" + p.getResult() + " <- " + caller());
+                        }
                         p.setResult(Boolean.FALSE);
                     }
                 }));
